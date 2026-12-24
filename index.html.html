@@ -245,7 +245,7 @@
   <main>
     <div class="err-banner" id="errBanner"></div>
     <div class="section-head">
-      <h2>包间区域（强制双列）</h2>
+      <h2>包间区域</h2>
       <span class="muted" id="roomCountHint"></span>
     </div>
     <section class="rooms-grid" id="roomsGrid"></section>
@@ -266,7 +266,7 @@
   </dialog>
 
   <script>
-    window.addEventListener('error', (e) => {
+        window.addEventListener('error', (e) => {
       const el = document.getElementById('errBanner');
       if (el) {
         el.style.display = 'block';
@@ -298,6 +298,28 @@
     let historyTab = 'daily';
     let audioCtx = null;
 
+    // iOS 音频解锁核心：捕获第一次点击直接激活音频上下文
+    function unlockAudio() {
+      if (audioCtx) {
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+        return;
+      }
+      try {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new AudioContextClass();
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+      } catch (e) {
+        console.warn('Web Audio not supported', e);
+      }
+    }
+
+    window.addEventListener('click', unlockAudio, { once: true });
+    window.addEventListener('touchstart', unlockAudio, { once: true });
+
     function loadState() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
@@ -319,20 +341,33 @@
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
     }
 
+    // 增强版双音阶提醒：绕过 iOS 纯静音拦截，发出更明显的到点提示音
     function playAlertOnce() {
       try {
-        audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        osc.type = 'sine';
-        osc.frequency.value = 880;
-        gain.gain.setValueAtTime(0.001, audioCtx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.14, audioCtx.currentTime + 0.03);
-        gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.45);
-        osc.connect(gain);
-        gain.connect(audioCtx.destination);
-        osc.start();
-        osc.stop(audioCtx.currentTime + 0.46);
+        if (!audioCtx) unlockAudio();
+        if (!audioCtx) return;
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+
+        const now = audioCtx.currentTime;
+        [880, 1318.5].forEach((freq, idx) => {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.value = freq;
+          
+          const start = now + idx * 0.15;
+          gain.gain.setValueAtTime(0.001, start);
+          gain.gain.exponentialRampToValueAtTime(0.18, start + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.35);
+          
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          
+          osc.start(start);
+          osc.stop(start + 0.36);
+        });
       } catch {}
     }
 
@@ -765,13 +800,13 @@
     }
 
     function escapeHtml(str) {
-      return String(str)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
-    }
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden) render(true);
@@ -779,6 +814,6 @@
 
     render(true);
     setInterval(() => render(false), 1000);
-  </script>
+    </script>
 </body>
 </html>
