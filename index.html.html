@@ -80,8 +80,8 @@
     .name { font-size: 16px; font-weight: 700; white-space: nowrap; overflow: visible; }
     .mini-btns { display: flex; flex-shrink: 0; gap: 2px; }
     .mini-btn { border: 0; background: none; color: #94A3B8; font-size: 14px; padding: 2px 5px; cursor: pointer; }
-    .meta { display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: var(--muted); }
-    .tag { background: #F1F5F9; color: #475569; padding: 4px 10px; border-radius: 999px; font-weight: 600; }
+    .meta { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+    .tag { background: #F1F5F9; color: #475569; padding: 4px 10px; border-radius: 999px; font-weight: 600; white-space: nowrap; }
     .tag.expired { background: #FEE2E2; color: #DC2626; }
     .timer { text-align: center; font-size: 32px; font-weight: 800; font-variant-numeric: tabular-nums; color: #94A3B8; padding: 4px 0; }
     .timer.running { color: var(--text); }
@@ -175,8 +175,8 @@
   </nav>
 
   <dialog id="pickerDlg">
-    <h3 id="pickerTitle" style="margin:0 0 6px;">选择时长</h3>
-    <div style="font-size:13px;color:var(--muted);">最多 4 小时，点选预设或输入分钟数（不超过 240）</div>
+    <h3 id="pickerTitle" style="margin:0 0 6px;">设定提醒时长</h3>
+    <div style="font-size:13px;color:var(--muted);">正计时累计总时长；到点响铃并标红</div>
     <div class="presets">
       <button class="preset" onclick="startWithMinutes(60)">1 小时</button>
       <button class="preset" onclick="startWithMinutes(120)">2 小时</button>
@@ -184,7 +184,7 @@
       <button class="preset" onclick="startWithMinutes(240)">4 小时</button>
     </div>
     <div class="custom-row">
-      <input id="customMinInput" class="custom-input" type="number" inputmode="numeric" min="1" max="240" placeholder="自定义分钟（最多 240）" />
+      <input id="customMinInput" class="custom-input" type="number" inputmode="numeric" min="1" placeholder="输入自定义分钟数" />
       <button class="btn btn-primary" style="flex:0 0 88px;" onclick="startCustomFromInput()">开始</button>
     </div>
     <button class="btn btn-soft" style="width:100%;" onclick="document.getElementById('pickerDlg').close()">取消</button>
@@ -198,14 +198,13 @@
 
   <script>
     const KEY = "gametime_v1_state";
-    const MAX_MINUTES = 240;
     let filter = "all";
     let pickingId = null;
     let audioCtx = null;
 
     const defaultDevices = () => ([
-      ...Array.from({length:6}, (_,i)=>({id:`r${i+1}`,type:"room",name:`包间 ${String(i+1).padStart(2,"0")}`,status:"idle",mode:"countdown",targetSec:0,elapsedSec:0,lastTick:null,archived:false,alerted:false})),
-      ...Array.from({length:2}, (_,i)=>({id:`h${i+1}`,type:"hall",name:`大厅 ${String(i+1).padStart(2,"0")}`,status:"idle",mode:"countdown",targetSec:0,elapsedSec:0,lastTick:null,archived:false,alerted:false}))
+      ...Array.from({length:6}, (_,i)=>({id:`r${i+1}`,type:"room",name:`包间 ${String(i+1).padStart(2,"0")}`,status:"idle",targetSec:0,elapsedSec:0,lastTick:null,archived:false,alerted:false})),
+      ...Array.from({length:2}, (_,i)=>({id:`h${i+1}`,type:"hall",name:`大厅 ${String(i+1).padStart(2,"0")}`,status:"idle",targetSec:0,elapsedSec:0,lastTick:null,archived:false,alerted:false}))
     ]);
 
     let state = load();
@@ -264,7 +263,7 @@
             d.elapsedSec += delta;
             d.lastTick = now;
             changed = true;
-            if (d.mode === "countdown" && d.elapsedSec >= d.targetSec) {
+            if (d.targetSec > 0 && d.elapsedSec >= d.targetSec) {
               d.status = "expired";
               if (!d.alerted) {
                 d.alerted = true;
@@ -280,16 +279,25 @@
 
     function fmt(sec) {
       const s = Math.max(0, sec);
-      const m = Math.floor(s / 60);
+      const h = Math.floor(s / 3600);
+      const m = Math.floor((s % 3600) / 60);
       const r = s % 60;
+      if (h > 0) return `${String(h).padStart(2,"0")}:${String(m).padStart(2,"0")}:${String(r).padStart(2,"0")}`;
       return `${String(m).padStart(2,"0")}:${String(r).padStart(2,"0")}`;
+    }
+
+    function fmtTarget(sec) {
+      if (!sec) return "";
+      const mins = Math.round(sec / 60);
+      if (mins % 60 === 0) return `目标 ${mins / 60}h`;
+      return `目标 ${mins}m`;
     }
 
     function openPicker(id) {
       unlockAudio();
       pickingId = id;
       const d = state.devices.find(x => x.id === id);
-      document.getElementById("pickerTitle").textContent = `${d.name} · 选择时长`;
+      document.getElementById("pickerTitle").textContent = `${d.name} · 设定提醒时长`;
       document.getElementById("customMinInput").value = "";
       document.getElementById("pickerDlg").showModal();
     }
@@ -298,8 +306,7 @@
       unlockAudio();
       const d = state.devices.find(x => x.id === pickingId);
       if (!d) return;
-      const safeMins = Math.min(MAX_MINUTES, Math.max(1, mins));
-      d.mode = "countdown";
+      const safeMins = Math.max(1, mins);
       d.targetSec = safeMins * 60;
       d.elapsedSec = 0;
       d.status = "running";
@@ -316,7 +323,7 @@
         document.getElementById("customMinInput").focus();
         return;
       }
-      startWithMinutes(Math.min(MAX_MINUTES, raw));
+      startWithMinutes(raw);
     }
 
     function togglePause(id) {
@@ -325,7 +332,7 @@
       if (d.status === "running" || d.status === "expired") {
         d.status = "paused"; d.lastTick = null;
       } else if (d.status === "paused") {
-        d.status = (d.mode === "countdown" && d.elapsedSec >= d.targetSec) ? "expired" : "running";
+        d.status = (d.targetSec > 0 && d.elapsedSec >= d.targetSec) ? "expired" : "running";
         d.lastTick = Date.now();
       }
       save(); render();
@@ -359,7 +366,7 @@
       state.devices.push({
         id: `${type[0]}_${Date.now()}`, type,
         name: `${type === "room" ? "包间" : "大厅"} ${String(count).padStart(2,"0")}`,
-        status:"idle", mode:"countdown", targetSec:0, elapsedSec:0, lastTick:null, archived:false, alerted:false
+        status:"idle", targetSec:0, elapsedSec:0, lastTick:null, archived:false, alerted:false
       });
       save(); render();
     }
@@ -406,16 +413,9 @@
     }
 
     function cardHTML(d) {
-      let displayText = "00:00";
-      if (d.mode === "countdown" && d.targetSec > 0) {
-        const diff = d.targetSec - d.elapsedSec;
-        displayText = diff >= 0 ? fmt(diff) : `+${fmt(-diff)}`;
-      } else {
-        displayText = fmt(d.elapsedSec);
-      }
-
+      const displayText = fmt(d.elapsedSec);
       const statusText = d.status === "idle" ? "空闲" : d.status === "running" ? "使用中" : d.status === "paused" ? "暂停" : "超时";
-      const subText = d.status === "idle" ? "等待开台" : d.status === "expired" ? "已超时继续计时" : "倒计时";
+      const subText = d.status === "idle" ? "等待开台" : fmtTarget(d.targetSec);
       return `
         <article class="card">
           <div class="card-top">
