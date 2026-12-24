@@ -1,0 +1,784 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Game Time · 统计增强版</title>
+  <style>
+    :root {
+      --bg: #f5f5f7;
+      --card: #ffffff;
+      --ink: #1d1d1f;
+      --muted: #6e6e73;
+      --line: #e5e5ea;
+      --accent: #0071e3;
+      --accent-soft: rgba(0, 113, 227, 0.12);
+      --warn: #b26a00;
+      --warn-soft: rgba(178, 106, 0, 0.12);
+      --danger: #c62828;
+      --danger-soft: rgba(198, 40, 40, 0.12);
+      --radius: 12px;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      font-size: 13px;
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: #f5f5f7;
+      border-bottom: 1px solid var(--line);
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+    }
+    .header-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+    .brand { display: flex; align-items: baseline; gap: 6px; }
+    .brand h1 { margin: 0; font-size: 16px; font-weight: 700; }
+    .brand span { font-size: 11px; color: var(--muted); }
+    .stats { display: flex; gap: 5px; flex-wrap: wrap; }
+    .pill { padding: 2px 7px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); font-size: 11px; font-weight: 600; }
+    .pill.running { border-color: rgba(0,113,227,0.3); color: var(--accent); background: var(--accent-soft); }
+    .pill.paused { border-color: rgba(178,106,0,0.3); color: var(--warn); background: var(--warn-soft); }
+    .pill.overtime { border-color: rgba(198,40,40,0.35); color: var(--danger); background: var(--danger-soft); }
+
+    .toolbar { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 1px; scrollbar-width: none; }
+    .toolbar::-webkit-scrollbar { display: none; }
+    button {
+      border: 1px solid var(--line);
+      background: var(--card);
+      color: var(--ink);
+      border-radius: 8px;
+      padding: 5px 9px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      line-height: 1.2;
+    }
+    button:active { transform: scale(0.97); }
+    button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+    button.danger { background: var(--danger); color: #fff; border-color: var(--danger); }
+    button.ghost {
+      background: transparent;
+      border-color: transparent;
+      color: var(--muted);
+      padding: 2px 4px;
+      font-size: 13px;
+      line-height: 1;
+    }
+    button.active-chip { background: var(--accent-soft); color: var(--accent); border-color: rgba(0,113,227,0.45); }
+
+    main { max-width: 1200px; margin: 0 auto; padding: 8px 8px 40px; position: relative; z-index: 1; }
+    .section-head { display: flex; align-items: center; justify-content: space-between; margin: 6px 2px; }
+    .section-head h2 { margin: 0; font-size: 13px; font-weight: 600; color: var(--muted); }
+    .muted { color: var(--muted); font-size: 11px; }
+
+    .rooms-grid, .hall-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    @media (min-width: 768px) { .hall-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+    /* 卡片高度放宽至 166px，确保浮窗 4 行内容完整显示不被裁切 */
+    .device-card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 10px 9px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 6px;
+      position: relative;
+      isolation: isolate;
+      min-height: 166px;
+      min-width: 0;
+      overflow: hidden;
+    }
+    .device-card.running { border-color: rgba(0,113,227,0.5); }
+    .device-card.paused { border-color: rgba(178,106,0,0.5); background: #fffdf9; }
+    .device-card.overtime { border-color: rgba(198,40,40,0.75); background: #fff8f8; box-shadow: 0 0 0 2px rgba(198,40,40,0.08); }
+
+    .card-top { display: flex; justify-content: space-between; align-items: center; gap: 4px; min-width: 0; }
+    .name-wrap { min-width: 0; flex: 1; }
+    .device-name { font-size: 13px; font-weight: 700; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .icon-btns { display: flex; align-items: center; flex-shrink: 0; gap: 1px; }
+
+    .status-row { display: flex; justify-content: space-between; align-items: center; gap: 4px; min-width: 0; }
+    .badge { font-size: 10px; padding: 2px 6px; border-radius: 999px; font-weight: 600; flex-shrink: 0; }
+    .badge.idle { background: #f2f2f7; color: var(--muted); }
+    .badge.running { background: var(--accent-soft); color: var(--accent); }
+    .badge.paused { background: var(--warn-soft); color: var(--warn); }
+    .badge.overtime { background: var(--danger-soft); color: var(--danger); }
+
+    .meta { font-size: 11px; color: var(--muted); text-align: right; line-height: 1.25; white-space: nowrap; flex-shrink: 0; }
+    .overtime-text { color: var(--danger); font-weight: 700; }
+
+    .elapsed {
+      font-size: 24px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.02em;
+      line-height: 1.1;
+      text-align: left;
+      padding: 4px 0;
+    }
+
+    .actions { display: flex; gap: 5px; }
+    .actions button { flex: 1; height: 34px; padding: 0 4px; font-size: 12px; }
+
+    /* 全覆盖浮窗：紧凑比例，四行全部完整可见 */
+    .card-overlay {
+      position: absolute;
+      inset: 0;
+      background: #ffffff;
+      z-index: 5;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 7px;
+      gap: 4px;
+      border-radius: var(--radius);
+    }
+    .overlay-title {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      line-height: 1.1;
+    }
+    .chips {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 4px;
+    }
+    .chips button {
+      height: 26px;
+      padding: 0 4px;
+      font-size: 11px;
+      text-align: center;
+    }
+    .custom-box {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      background: #f5f5f7;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      padding: 0 6px;
+      height: 28px;
+    }
+    .custom-box input[type="number"] {
+      border: none;
+      background: transparent;
+      color: var(--ink);
+      font-size: 12px;
+      width: 100%;
+      min-width: 0;
+      height: 26px;
+      outline: none;
+      padding: 0;
+    }
+    .custom-box span {
+      font-size: 11px;
+      color: var(--muted);
+      flex-shrink: 0;
+    }
+    .overlay-actions {
+      display: grid;
+      grid-template-columns: 1.35fr 1fr;
+      gap: 5px;
+    }
+    .overlay-actions button {
+      height: 29px;
+      padding: 0 4px;
+      font-size: 12px;
+    }
+
+    dialog { border: 1px solid var(--line); border-radius: 14px; padding: 0; width: min(760px, 95vw); box-shadow: 0 20px 50px rgba(0,0,0,0.2); z-index: 200; }
+    .dlg-head { padding: 12px 16px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; font-size: 14px; }
+    .dlg-body { padding: 12px 16px; max-height: 72vh; overflow: auto; }
+    .tab-bar { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+    .day-block { border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin-bottom: 10px; background: #fafafa; }
+    .day-title { font-weight: 700; font-size: 13px; margin-bottom: 8px; display: flex; justify-content: space-between; }
+    .dev-stat-row { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin-bottom: 6px; }
+    .dev-stat-top { display: flex; justify-content: space-between; font-weight: 600; font-size: 12px; margin-bottom: 3px; }
+    .dev-stat-slots { font-size: 11px; color: var(--muted); line-height: 1.45; }
+    .archive-list { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { padding: 6px 4px; border-bottom: 1px solid var(--line); text-align: left; }
+    th { color: var(--muted); font-weight: 600; }
+    .err-banner { background: #fff2f2; color: #b71c1c; border: 1px solid #ef9a9a; border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; font-size: 12px; display: none; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-top">
+      <div class="brand">
+        <h1>Game Time</h1>
+        <span>统计增强版</span>
+      </div>
+      <div class="stats" id="statsBar"></div>
+    </div>
+    <div class="toolbar">
+      <button onclick="openAddDevice('room')">+ 新增包间</button>
+      <button onclick="openAddDevice('hall')">+ 新增大厅</button>
+      <button onclick="openHistory()">历史记录</button>
+      <button onclick="exportJSON()">导出</button>
+      <button onclick="document.getElementById('importFile').click()">导入</button>
+      <input type="file" id="importFile" accept="application/json" style="display:none" onchange="importJSON(event)" />
+    </div>
+  </header>
+
+  <main>
+    <div class="err-banner" id="errBanner"></div>
+    <div class="section-head">
+      <h2>包间区域（强制双列）</h2>
+      <span class="muted" id="roomCountHint"></span>
+    </div>
+    <section class="rooms-grid" id="roomsGrid"></section>
+
+    <div class="section-head">
+      <h2>大厅设备</h2>
+      <span class="muted" id="hallCountHint"></span>
+    </div>
+    <section class="hall-grid" id="hallGrid"></section>
+  </main>
+
+  <dialog id="historyDlg">
+    <div class="dlg-head">
+      <strong>历史记录与每日统计</strong>
+      <button onclick="historyDlg.close()">关闭</button>
+    </div>
+    <div class="dlg-body" id="historyBody"></div>
+  </dialog>
+
+  <script>
+    window.addEventListener('error', (e) => {
+      const el = document.getElementById('errBanner');
+      if (el) {
+        el.style.display = 'block';
+        el.textContent = '脚本错误：' + (e.message || '未知错误');
+      }
+    });
+
+    const STORAGE_KEY = 'game_time_v4_perfect_state';
+    const PRESETS = [
+      { label: '1小时', min: 60 },
+      { label: '2小时', min: 120 },
+      { label: '3小时', min: 180 },
+      { label: '4小时', min: 240 }
+    ];
+
+    function defaultState() {
+      const devices = [];
+      for (let i = 1; i <= 6; i++) {
+        devices.push({ id: 'room-' + i, type: 'room', name: '包间 ' + String(i).padStart(2, '0'), archived: false, session: null });
+      }
+      for (let i = 1; i <= 2; i++) {
+        devices.push({ id: 'hall-' + i, type: 'hall', name: '大厅 ' + String(i).padStart(2, '0'), archived: false, session: null });
+      }
+      return { devices, history: [] };
+    }
+
+    let state = loadState();
+    let overlayStates = {};
+    let historyTab = 'daily';
+    let audioCtx = null;
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return defaultState();
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed.devices)) return defaultState();
+        const def = defaultState();
+        const existingIds = new Set(parsed.devices.map(d => d.id));
+        def.devices.forEach(d => {
+          if (!existingIds.has(d.id)) parsed.devices.push(d);
+        });
+        return { devices: parsed.devices, history: parsed.history || [] };
+      } catch {
+        return defaultState();
+      }
+    }
+
+    function saveState() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
+    }
+
+    function playAlertOnce() {
+      try {
+        audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = 880;
+        gain.gain.setValueAtTime(0.001, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.14, audioCtx.currentTime + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.45);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.46);
+      } catch {}
+    }
+
+    function computeSession(session, now = Date.now()) {
+      if (!session) return { status: 'idle', elapsedMs: 0, targetMs: null, overtimeMs: 0 };
+      const pausedCurrent = session.pausedAt ? Math.max(0, now - session.pausedAt) : 0;
+      const elapsedMs = Math.max(0, (now - session.startedAt) - session.pausedAccumulatedMs - pausedCurrent + (session.preloadedMs || 0));
+      const targetMs = session.targetDurationMs;
+      const isOver = elapsedMs >= targetMs;
+      const overtimeMs = isOver ? elapsedMs - targetMs : 0;
+      const status = session.pausedAt ? 'paused' : (isOver ? 'overtime' : 'running');
+
+      if (isOver && !session.alertedOnce) {
+        session.alertedOnce = true;
+        session.everOvertime = true;
+        session.maxOvertimeMs = Math.max(session.maxOvertimeMs || 0, overtimeMs);
+        playAlertOnce();
+        saveState();
+      } else if (isOver) {
+        session.everOvertime = true;
+        session.maxOvertimeMs = Math.max(session.maxOvertimeMs || 0, overtimeMs);
+      }
+      return { status, elapsedMs, targetMs, overtimeMs };
+    }
+
+    function fmtDuration(ms) {
+      const totalSec = Math.floor(Math.max(0, ms) / 1000);
+      const h = Math.floor(totalSec / 3600);
+      const m = Math.floor((totalSec % 3600) / 60);
+      const s = totalSec % 60;
+      return h > 0
+        ? `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+        : `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    }
+
+    function fmtClock(ts) {
+      return new Date(ts).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+    }
+
+    function fmtDay(ts) {
+      const d = new Date(ts);
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+
+    function startSession(deviceId, minutes) {
+      const dev = state.devices.find(d => d.id === deviceId);
+      if (!dev || dev.session) return;
+      const now = Date.now();
+      dev.session = {
+        startedAt: now,
+        pausedAt: null,
+        pausedAccumulatedMs: 0,
+        preloadedMs: 0,
+        targetDurationMs: Math.max(1, Number(minutes) || 60) * 60000,
+        extensions: [],
+        alertedOnce: false,
+        everOvertime: false,
+        maxOvertimeMs: 0
+      };
+      delete overlayStates[deviceId];
+      saveState();
+      render(true);
+    }
+
+    function togglePause(deviceId) {
+      const dev = state.devices.find(d => d.id === deviceId);
+      const s = dev?.session;
+      if (!s) return;
+      const now = Date.now();
+      if (computeSession(s, now).status === 'overtime') return;
+      if (s.pausedAt) {
+        s.pausedAccumulatedMs += now - s.pausedAt;
+        s.pausedAt = null;
+      } else {
+        s.pausedAt = now;
+      }
+      saveState();
+      render(true);
+    }
+
+    function finishSession(deviceId) {
+      const dev = state.devices.find(d => d.id === deviceId);
+      if (!dev?.session) return;
+      if (!confirm(`确认结束「${dev.name}」本次使用并保存记录吗？`)) return;
+      const now = Date.now();
+      const s = dev.session;
+      const info = computeSession(s, now);
+      state.history.unshift({
+        id: `rec-${now}-${deviceId}`,
+        deviceId: dev.id,
+        deviceName: dev.name,
+        startedAt: s.startedAt,
+        endedAt: now,
+        actualMs: info.elapsedMs,
+        targetMs: s.targetDurationMs,
+        extensions: s.extensions,
+        everOvertime: Boolean(s.everOvertime || info.overtimeMs > 0),
+        overtimeMs: Math.max(s.maxOvertimeMs || 0, info.overtimeMs)
+      });
+      dev.session = null;
+      delete overlayStates[deviceId];
+      saveState();
+      render(true);
+    }
+
+    function renameDevice(deviceId) {
+      const dev = state.devices.find(d => d.id === deviceId);
+      if (!dev) return;
+      const next = prompt('修改设备名称：', dev.name);
+      if (!next || !next.trim()) return;
+      dev.name = next.trim();
+      saveState();
+      render(true);
+    }
+
+    function archiveDevice(deviceId) {
+      const dev = state.devices.find(d => d.id === deviceId);
+      if (!dev) return;
+      if (dev.session) {
+        alert('正在使用或暂停中的设备不能直接删除，请先结束使用。');
+        return;
+      }
+      if (!confirm(`确认停用并归档「${dev.name}」吗？历史记录将保留。`)) return;
+      dev.archived = true;
+      delete overlayStates[deviceId];
+      saveState();
+      render(true);
+    }
+
+    function restoreDevice(deviceId) {
+      const dev = state.devices.find(d => d.id === deviceId);
+      if (!dev) return;
+      dev.archived = false;
+      saveState();
+      render(true);
+      openHistory();
+    }
+
+    function openAddDevice(type) {
+      const label = type === 'room' ? '包间' : '大厅设备';
+      const name = prompt(`输入新${label}名称：`);
+      if (!name || !name.trim()) return;
+      state.devices.push({ id: `${type}-${Date.now()}`, type, name: name.trim(), archived: false, session: null });
+      saveState();
+      render(true);
+    }
+
+    function openOverlay(deviceId) {
+      if (!overlayStates[deviceId]) {
+        overlayStates[deviceId] = { preset: 60, custom: '' };
+      }
+      render(true);
+    }
+
+    function closeOverlay(deviceId) {
+      delete overlayStates[deviceId];
+      render(true);
+    }
+
+    function setOverlayPreset(id, min) {
+      if (!overlayStates[id]) overlayStates[id] = { preset: min, custom: '' };
+      overlayStates[id].preset = min;
+      overlayStates[id].custom = '';
+      render(true);
+    }
+
+    function setOverlayCustom(id, val) {
+      if (!overlayStates[id]) overlayStates[id] = { preset: 60, custom: '' };
+      overlayStates[id].custom = val;
+      const card = document.querySelector(`[data-dev-id="${id}"]`);
+      if (card) {
+        const hasCustom = String(val || '').trim().length > 0;
+        card.querySelectorAll('.chips button').forEach((btn, idx) => {
+          btn.classList.toggle('active-chip', !hasCustom && PRESETS[idx]?.min === overlayStates[id].preset);
+        });
+        const titleSpan = card.querySelector('.overlay-title span:last-child');
+        if (titleSpan) titleSpan.textContent = hasCustom ? `${val}分` : `${overlayStates[id].preset / 60}小时`;
+      }
+    }
+
+    function submitOverlay(id) {
+      const o = overlayStates[id];
+      if (!o) return;
+      const inputEl = document.getElementById(`custom-input-${id}`);
+      const rawVal = String((inputEl ? inputEl.value : o.custom) || '').trim();
+      const mins = rawVal && Number(rawVal) > 0 ? Math.floor(Number(rawVal)) : o.preset;
+      startSession(id, mins);
+    }
+
+    function renderCard(dev, now) {
+      const info = computeSession(dev.session, now);
+      const oState = overlayStates[dev.id];
+      const statusLabel = { idle: '空闲', running: '使用中', paused: '暂停中', overtime: '已超时' }[info.status];
+
+      let metaHtml = '等待开台';
+      if (dev.session) {
+        const targetMin = Math.round(info.targetMs / 60000);
+        metaHtml = info.status === 'overtime'
+          ? `<span class="overtime-text">+${fmtDuration(info.overtimeMs)}</span>`
+          : `限 ${targetMin}分`;
+      }
+
+      let actionsHtml = '';
+      if (info.status === 'idle') {
+        actionsHtml = `<button class="primary" onclick="openOverlay('${dev.id}')">开始使用</button>`;
+      } else if (info.status === 'running') {
+        actionsHtml = `
+          <button onclick="togglePause('${dev.id}')">暂停</button>
+          <button class="danger" onclick="finishSession('${dev.id}')">结束</button>
+        `;
+      } else if (info.status === 'paused') {
+        actionsHtml = `
+          <button class="primary" onclick="togglePause('${dev.id}')">继续</button>
+          <button class="danger" onclick="finishSession('${dev.id}')">结束</button>
+        `;
+      } else if (info.status === 'overtime') {
+        actionsHtml = `<button class="danger" onclick="finishSession('${dev.id}')">结束</button>`;
+      }
+
+      let overlayHtml = '';
+      if (oState) {
+        const hasCustom = String(oState.custom || '').trim().length > 0;
+        const chips = PRESETS.map(item =>
+          `<button type="button" class="${!hasCustom && oState.preset === item.min ? 'active-chip' : ''}" onclick="setOverlayPreset('${dev.id}',${item.min})">${item.label}</button>`
+        ).join('');
+        overlayHtml = `
+          <div class="card-overlay">
+            <div class="overlay-title">
+              <span>选择时长</span>
+              <span>${hasCustom ? oState.custom + '分' : (oState.preset / 60) + '小时'}</span>
+            </div>
+            <div class="chips">${chips}</div>
+            <div class="custom-box">
+              <input type="number" min="1" max="1440" inputmode="numeric" id="custom-input-${dev.id}" placeholder="自由输入" value="${escapeHtml(oState.custom || '')}" oninput="setOverlayCustom('${dev.id}', this.value)" />
+              <span>分钟</span>
+            </div>
+            <div class="overlay-actions">
+              <button type="button" class="primary" onclick="submitOverlay('${dev.id}')">确认开始</button>
+              <button type="button" onclick="closeOverlay('${dev.id}')">取消</button>
+            </div>
+          </div>
+        `;
+      }
+
+      return `
+        <article class="device-card ${info.status}" data-dev-id="${dev.id}">
+          ${overlayHtml}
+          <div class="card-top">
+            <div class="name-wrap"><span class="device-name">${escapeHtml(dev.name)}</span></div>
+            <div class="icon-btns">
+              <button class="ghost" title="改名" onclick="renameDevice('${dev.id}')">✎</button>
+              <button class="ghost" title="停用归档" onclick="archiveDevice('${dev.id}')">×</button>
+            </div>
+          </div>
+          <div class="status-row">
+            <span class="badge ${info.status}">${statusLabel}</span>
+            <div class="meta">${metaHtml}</div>
+          </div>
+          <div class="elapsed">${fmtDuration(info.elapsedMs)}</div>
+          <div class="actions">${actionsHtml}</div>
+        </article>
+      `;
+    }
+
+    function updateStats(active, now) {
+      let running = 0, paused = 0, overtime = 0, idle = 0;
+      active.forEach(d => {
+        const st = computeSession(d.session, now).status;
+        if (st === 'running') running++;
+        else if (st === 'paused') paused++;
+        else if (st === 'overtime') overtime++;
+        else idle++;
+      });
+      document.getElementById('statsBar').innerHTML = `
+        <span class="pill running">使用中 ${running}</span>
+        <span class="pill paused">暂停 ${paused}</span>
+        <span class="pill overtime">超时 ${overtime}</span>
+        <span class="pill">空闲 ${idle}</span>
+      `;
+    }
+
+    function render(forceRebuild = false) {
+      const now = Date.now();
+      const active = state.devices.filter(d => !d.archived);
+      const rooms = active.filter(d => d.type === 'room');
+      const halls = active.filter(d => d.type === 'hall');
+
+      updateStats(active, now);
+      document.getElementById('roomCountHint').textContent = `${rooms.length} 个包间`;
+      document.getElementById('hallCountHint').textContent = `${halls.length} 台设备`;
+
+      const activeEl = document.activeElement;
+      const isTypingInOverlay = !forceRebuild && activeEl && activeEl.id && activeEl.id.startsWith('custom-input-');
+
+      if (isTypingInOverlay) {
+        active.forEach(dev => {
+          const card = document.querySelector(`[data-dev-id="${dev.id}"]`);
+          if (!card || card.contains(activeEl)) return;
+          const info = computeSession(dev.session, now);
+          const elapsedEl = card.querySelector('.elapsed');
+          const metaEl = card.querySelector('.meta');
+          if (elapsedEl) elapsedEl.textContent = fmtDuration(info.elapsedMs);
+          if (metaEl && dev.session) {
+            const targetMin = Math.round(info.targetMs / 60000);
+            metaEl.innerHTML = info.status === 'overtime'
+              ? `<span class="overtime-text">+${fmtDuration(info.overtimeMs)}</span>`
+              : `限 ${targetMin}分`;
+          }
+        });
+        return;
+      }
+
+      document.getElementById('roomsGrid').innerHTML = rooms.map(d => renderCard(d, now)).join('');
+      document.getElementById('hallGrid').innerHTML = halls.map(d => renderCard(d, now)).join('');
+    }
+
+    function buildDailySummary(records) {
+      const byDay = new Map();
+      records.forEach(r => {
+        const day = fmtDay(r.startedAt);
+        if (!byDay.has(day)) byDay.set(day, { day, totalMs: 0, count: 0, devices: new Map() });
+        const dayObj = byDay.get(day);
+        dayObj.totalMs += r.actualMs || 0;
+        dayObj.count += 1;
+
+        const key = r.deviceId || r.deviceName;
+        if (!dayObj.devices.has(key)) {
+          dayObj.devices.set(key, { name: r.deviceName, count: 0, totalMs: 0, slots: [] });
+        }
+        const devObj = dayObj.devices.get(key);
+        devObj.count += 1;
+        devObj.totalMs += r.actualMs || 0;
+        devObj.slots.push(`${fmtClock(r.startedAt)}-${fmtClock(r.endedAt)}`);
+      });
+      return Array.from(byDay.values()).sort((a, b) => b.day.localeCompare(a.day));
+    }
+
+    function setHistoryTab(tab) {
+      historyTab = tab;
+      openHistory();
+    }
+
+    function openHistory() {
+      const archived = state.devices.filter(d => d.archived);
+      const archiveHtml = archived.length
+        ? `<div class="archive-list"><span class="muted">已归档：</span>${archived.map(a => `<button type="button" onclick="restoreDevice('${a.id}')">恢复 ${escapeHtml(a.name)}</button>`).join('')}</div>`
+        : '';
+
+      let contentHtml = '';
+      if (historyTab === 'daily') {
+        const days = buildDailySummary(state.history);
+        contentHtml = days.length ? days.map(d => {
+          const devRows = Array.from(d.devices.values()).map(dev => `
+            <div class="dev-stat-row">
+              <div class="dev-stat-top">
+                <span>${escapeHtml(dev.name)}</span>
+                <span>${dev.count} 次 · 累计 ${fmtDuration(dev.totalMs)}</span>
+              </div>
+              <div class="dev-stat-slots">时段：${dev.slots.join('、')}</div>
+            </div>
+          `).join('');
+          return `
+            <div class="day-block">
+              <div class="day-title">
+                <span>${d.day}</span>
+                <span class="muted">共 ${d.count} 场 · 总时长 ${fmtDuration(d.totalMs)}</span>
+              </div>
+              ${devRows}
+            </div>
+          `;
+        }).join('') : '<p class="muted">暂无使用记录，结束计时后会自动按天汇总。</p>';
+      } else {
+        const rows = state.history.slice(0, 150).map(r => `
+          <tr>
+            <td>${fmtDay(r.startedAt)}</td>
+            <td>${escapeHtml(r.deviceName)}</td>
+            <td>${fmtClock(r.startedAt)}-${fmtClock(r.endedAt)}</td>
+            <td>${fmtDuration(r.actualMs)}</td>
+            <td>${r.everOvertime ? `<span class="overtime-text">+${fmtDuration(r.overtimeMs)}</span>` : '无'}</td>
+          </tr>
+        `).join('');
+        contentHtml = `
+          <table>
+            <thead><tr><th>日期</th><th>设备</th><th>时段</th><th>实际</th><th>超时</th></tr></thead>
+            <tbody>${rows || '<tr><td colspan="5" class="muted">暂无记录</td></tr>'}</tbody>
+          </table>
+        `;
+      }
+
+      document.getElementById('historyBody').innerHTML = `
+        <div class="tab-bar">
+          <button type="button" class="${historyTab === 'daily' ? 'active-chip' : ''}" onclick="setHistoryTab('daily')">按日汇总</button>
+          <button type="button" class="${historyTab === 'all' ? 'active-chip' : ''}" onclick="setHistoryTab('all')">全部明细（${state.history.length}）</button>
+        </div>
+        ${contentHtml}
+        ${archiveHtml}
+      `;
+      if (!historyDlg.open) historyDlg.showModal();
+    }
+
+    function exportJSON() {
+      const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), ...state }, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `GameTime_backup_${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+    }
+
+    function importJSON(e) {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(String(reader.result));
+          if (!Array.isArray(parsed.devices)) throw new Error('格式无效');
+          state = { devices: parsed.devices, history: parsed.history || [] };
+          saveState();
+          render(true);
+          alert('备份已恢复。');
+        } catch {
+          alert('导入失败：请选择正确的 Game Time JSON 备份文件。');
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) render(true);
+    });
+
+    render(true);
+    setInterval(() => render(false), 1000);
+  </script>
+</body>
+</html>
