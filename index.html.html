@@ -217,41 +217,44 @@
     }
     function save() { localStorage.setItem(KEY, JSON.stringify(state)); }
 
-    function unlockAudio() {
-      try {
-        const Ctx = window.AudioContext || window.webkitAudioContext;
-        if (!Ctx) return;
-        if (!audioCtx) audioCtx = new Ctx();
-        if (audioCtx.state === "suspended") audioCtx.resume();
-        const buf = audioCtx.createBuffer(1, 1, 22050);
-        const src = audioCtx.createBufferSource();
-        src.buffer = buf;
-        src.connect(audioCtx.destination);
-        src.start(0);
-      } catch {}
+   async function unlockAudio() {
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return null;
+    if (!audioCtx) audioCtx = new Ctx();
+    if (audioCtx.state === "suspended") {
+      await audioCtx.resume();
     }
-
-    function chime() {
-      try {
-        unlockAudio();
-        if (!audioCtx) return;
-        const base = audioCtx.currentTime;
-        [880, 1174.66].forEach((freq, idx) => {
-          const osc = audioCtx.createOscillator();
-          const gain = audioCtx.createGain();
-          osc.type = "sine";
-          osc.frequency.value = freq;
-          gain.gain.setValueAtTime(0.001, base + idx * 0.18);
-          gain.gain.exponentialRampToValueAtTime(0.14, base + idx * 0.18 + 0.02);
-          gain.gain.exponentialRampToValueAtTime(0.001, base + idx * 0.18 + 0.18);
-          osc.connect(gain);
-          gain.connect(audioCtx.destination);
-          osc.start(base + idx * 0.18);
-          osc.stop(base + idx * 0.18 + 0.19);
-        });
-        if (navigator.vibrate) navigator.vibrate(180);
-      } catch {}
-    }
+    const buf = audioCtx.createBuffer(1, 1, 22050);
+    const src = audioCtx.createBufferSource();
+    src.buffer = buf;
+    src.connect(audioCtx.destination);
+    src.start(0);
+    return audioCtx;
+  } catch {
+    return null;
+  }
+}async function chime() {
+  try {
+    const ctx = await unlockAudio();
+    if (!ctx) return;
+    const base = ctx.currentTime + 0.02;
+    [880, 1174.66].forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.001, base + idx * 0.18);
+      gain.gain.exponentialRampToValueAtTime(0.14, base + idx * 0.18 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, base + idx * 0.18 + 0.18);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(base + idx * 0.18);
+      osc.stop(base + idx * 0.18 + 0.19);
+    });
+    if (navigator.vibrate) navigator.vibrate(180);
+  } catch {}
+}
 
     function tick() {
       const now = Date.now();
@@ -470,6 +473,11 @@
 
     render();
     setInterval(tick, 1000);
+    document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) {
+    tick();
+  }
+});
   </script>
 </body>
 </html>
