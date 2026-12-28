@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Game Time · 统计增强版</title>
-  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png.jpg?v=2" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png.PNG" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="Game Time" />
@@ -19,7 +19,7 @@
       --green: #22C55E;
       --amber: #F59E0B;
       --red: #EF4444;
-      --glass: rgba(248, 250, 252, 0.84);
+      --glass: rgba(248, 250, 252, 0.58);
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     body {
@@ -97,11 +97,11 @@
     .dock {
       position: fixed; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom));
       transform: translateX(-50%); width: min(94vw, 560px);
-      background: var(--glass); backdrop-filter: blur(24px) saturate(180%);
-      -webkit-backdrop-filter: blur(24px) saturate(180%);
-      border: 1px solid rgba(255, 255, 255, 0.85); border-radius: 999px;
+      background: var(--glass); backdrop-filter: blur(16px) saturate(165%);
+      -webkit-backdrop-filter: blur(16px) saturate(165%);
+      border: 1px solid rgba(255, 255, 255, 0.55); border-radius: 999px;
       padding: 8px 12px; display: flex; justify-content: space-around; align-items: center;
-      box-shadow: 0 14px 36px rgba(15, 23, 42, 0.12); z-index: 30;
+      box-shadow: 0 12px 30px rgba(15, 23, 42, 0.1); z-index: 30;
     }
     .dock-btn {
       border: 0; background: none; display: flex; flex-direction: column; align-items: center;
@@ -113,7 +113,7 @@
     .dock-btn[data-f="paused"] strong { color: #D97706; }
     .dock-btn[data-f="expired"] strong { color: #DC2626; }
     .dock-btn[data-f="idle"] strong { color: #16A34A; }
-    .dock-btn.active { background: rgba(255, 255, 255, 0.9); box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08); }
+    .dock-btn.active { background: rgba(255, 255, 255, 0.72); box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06); }
 
     dialog {
       border: 0; border-radius: 26px; padding: 22px; width: min(92vw, 420px);
@@ -122,8 +122,11 @@
     dialog::backdrop { background: rgba(0,0,0,0.28); backdrop-filter: blur(4px); }
     .presets { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin: 16px 0 14px; }
     .preset {
-      border: 0; border-radius: 16px; padding: 14px 8px; font-size: 15px;
+      border: 1.5px solid transparent; border-radius: 16px; padding: 14px 8px; font-size: 15px;
       font-weight: 700; color: var(--blue); background: #F1F5F9; cursor: pointer;
+    }
+    .preset.active {
+      background: #E8F2FF; border-color: var(--blue);
     }
     .custom-row { display: flex; gap: 8px; margin-bottom: 12px; }
     .custom-input {
@@ -131,7 +134,24 @@
       font-size: 15px; outline: none; background: #F8FAFC;
     }
     .custom-input:focus { border-color: var(--blue); background: #fff; }
-    .hist-item { padding: 10px 0; border-bottom: 1px solid #F2F2F7; font-size: 13px; display: flex; justify-content: space-between; gap: 8px; }
+
+    .day-group { border-bottom: 1px solid #F2F2F7; padding: 4px 0; }
+    .day-btn {
+      width: 100%; border: 0; background: none; padding: 11px 4px;
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 14px; color: var(--text); cursor: pointer; text-align: left;
+    }
+    .day-arrow { color: var(--muted); font-size: 12px; margin-left: 6px; }
+    .day-details {
+      display: none; background: #F8FAFC; border-radius: 14px;
+      padding: 6px 12px; margin: 0 0 10px;
+    }
+    .day-group.open .day-details { display: block; }
+    .hist-item {
+      padding: 8px 0; border-bottom: 1px solid #ECEEF2;
+      font-size: 13px; display: flex; justify-content: space-between; gap: 8px;
+    }
+    .hist-item:last-child { border-bottom: 0; }
   </style>
 </head>
 <body>
@@ -176,28 +196,30 @@
 
   <dialog id="pickerDlg">
     <h3 id="pickerTitle" style="margin:0 0 6px;">设定提醒时长</h3>
-    <div style="font-size:13px;color:var(--muted);">正计时累计总时长；到点响铃并标红</div>
+    <div style="font-size:13px;color:var(--muted);">先点预设填入分钟数（可再修改），然后点「开始」</div>
     <div class="presets">
-      <button class="preset" onclick="startWithMinutes(60)">1 小时</button>
-      <button class="preset" onclick="startWithMinutes(120)">2 小时</button>
-      <button class="preset" onclick="startWithMinutes(180)">3 小时</button>
-      <button class="preset" onclick="startWithMinutes(240)">4 小时</button>
+      <button class="preset" data-mins="60" onclick="selectPresetMinutes(60)">1 小时</button>
+      <button class="preset" data-mins="120" onclick="selectPresetMinutes(120)">2 小时</button>
+      <button class="preset" data-mins="180" onclick="selectPresetMinutes(180)">3 小时</button>
+      <button class="preset" data-mins="240" onclick="selectPresetMinutes(240)">4 小时</button>
     </div>
     <div class="custom-row">
-      <input id="customMinInput" class="custom-input" type="number" inputmode="numeric" min="1" placeholder="输入自定义分钟数" />
+      <input id="customMinInput" class="custom-input" type="number" inputmode="numeric" min="1" placeholder="输入自定义分钟数" oninput="syncPresetHighlight()" />
       <button class="btn btn-primary" style="flex:0 0 88px;" onclick="startCustomFromInput()">开始</button>
     </div>
     <button class="btn btn-soft" style="width:100%;" onclick="document.getElementById('pickerDlg').close()">取消</button>
   </dialog>
 
   <dialog id="histDlg">
-    <h3 style="margin:0 0 10px;">历史记录（按日汇总）</h3>
+    <h3 style="margin:0 0 4px;">历史记录（近 7 天）</h3>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:10px;">点击某一天可展开查看详细开台记录</div>
     <div id="histBody" style="max-height:55vh;overflow:auto;"></div>
     <button class="btn btn-primary" style="width:100%;margin-top:14px;" onclick="document.getElementById('histDlg').close()">关闭</button>
   </dialog>
 
   <script>
     const KEY = "gametime_v1_state";
+    const HISTORY_DAYS = 7;
     let filter = "all";
     let pickingId = null;
     let audioCtx = null;
@@ -211,50 +233,65 @@
     function load() {
       try {
         const raw = JSON.parse(localStorage.getItem(KEY));
-        if (raw && Array.isArray(raw.devices)) return raw;
+        if (raw && Array.isArray(raw.devices)) return { devices: raw.devices, history: Array.isArray(raw.history) ? raw.history : [] };
       } catch {}
       return { devices: defaultDevices(), history: [] };
     }
     function save() { localStorage.setItem(KEY, JSON.stringify(state)); }
 
-   async function unlockAudio() {
-  try {
-    const Ctx = window.AudioContext || window.webkitAudioContext;
-    if (!Ctx) return null;
-    if (!audioCtx) audioCtx = new Ctx();
-    if (audioCtx.state === "suspended") {
-      await audioCtx.resume();
+    function localDayStr(date = new Date()) {
+      const y = date.getFullYear();
+      const m = String(date.getMonth() + 1).padStart(2, "0");
+      const d = String(date.getDate()).padStart(2, "0");
+      return `${y}-${m}-${d}`;
     }
-    const buf = audioCtx.createBuffer(1, 1, 22050);
-    const src = audioCtx.createBufferSource();
-    src.buffer = buf;
-    src.connect(audioCtx.destination);
-    src.start(0);
-    return audioCtx;
-  } catch {
-    return null;
-  }
-}async function chime() {
-  try {
-    const ctx = await unlockAudio();
-    if (!ctx) return;
-    const base = ctx.currentTime + 0.02;
-    [880, 1174.66].forEach((freq, idx) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = "sine";
-      osc.frequency.value = freq;
-      gain.gain.setValueAtTime(0.001, base + idx * 0.18);
-      gain.gain.exponentialRampToValueAtTime(0.14, base + idx * 0.18 + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.001, base + idx * 0.18 + 0.18);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(base + idx * 0.18);
-      osc.stop(base + idx * 0.18 + 0.19);
-    });
-    if (navigator.vibrate) navigator.vibrate(180);
-  } catch {}
-}
+
+    function getRecentHistory() {
+      const cutoff = new Date();
+      cutoff.setHours(0, 0, 0, 0);
+      cutoff.setDate(cutoff.getDate() - (HISTORY_DAYS - 1));
+      const cutoffStr = localDayStr(cutoff);
+      return state.history.filter(h => h && h.day && h.day >= cutoffStr);
+    }
+
+    async function unlockAudio() {
+      try {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return null;
+        if (!audioCtx) audioCtx = new Ctx();
+        if (audioCtx.state === "suspended") await audioCtx.resume();
+        const buf = audioCtx.createBuffer(1, 1, 22050);
+        const src = audioCtx.createBufferSource();
+        src.buffer = buf;
+        src.connect(audioCtx.destination);
+        src.start(0);
+        return audioCtx;
+      } catch {
+        return null;
+      }
+    }
+
+    async function chime() {
+      try {
+        const ctx = await unlockAudio();
+        if (!ctx) return;
+        const base = ctx.currentTime + 0.02;
+        [880, 1174.66].forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "sine";
+          osc.frequency.value = freq;
+          gain.gain.setValueAtTime(0.001, base + idx * 0.18);
+          gain.gain.exponentialRampToValueAtTime(0.14, base + idx * 0.18 + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.001, base + idx * 0.18 + 0.18);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(base + idx * 0.18);
+          osc.stop(base + idx * 0.18 + 0.19);
+        });
+        if (navigator.vibrate) navigator.vibrate(180);
+      } catch {}
+    }
 
     function tick() {
       const now = Date.now();
@@ -296,12 +333,27 @@
       return `目标 ${mins}m`;
     }
 
+    function syncPresetHighlight() {
+      const val = parseInt(document.getElementById("customMinInput").value, 10);
+      document.querySelectorAll("#pickerDlg .preset").forEach(btn => {
+        btn.classList.toggle("active", Number(btn.dataset.mins) === val);
+      });
+    }
+
+    function selectPresetMinutes(mins) {
+      unlockAudio();
+      const input = document.getElementById("customMinInput");
+      input.value = String(mins);
+      syncPresetHighlight();
+    }
+
     function openPicker(id) {
       unlockAudio();
       pickingId = id;
       const d = state.devices.find(x => x.id === id);
       document.getElementById("pickerTitle").textContent = `${d.name} · 设定提醒时长`;
       document.getElementById("customMinInput").value = "";
+      syncPresetHighlight();
       document.getElementById("pickerDlg").showModal();
     }
 
@@ -345,8 +397,13 @@
       unlockAudio();
       const d = state.devices.find(x => x.id === id);
       if (d.elapsedSec > 0) {
-        const day = new Date().toISOString().slice(0, 10);
-        state.history.unshift({ day, name: d.name, mins: Math.max(1, Math.round(d.elapsedSec / 60)), time: new Date().toTimeString().slice(0,5) });
+        const now = new Date();
+        state.history.unshift({
+          day: localDayStr(now),
+          name: d.name,
+          mins: Math.max(1, Math.round(d.elapsedSec / 60)),
+          time: now.toTimeString().slice(0, 5)
+        });
       }
       d.status = "idle"; d.elapsedSec = 0; d.targetSec = 0; d.lastTick = null; d.alerted = false;
       save(); render();
@@ -380,14 +437,45 @@
       render();
     }
 
+    function toggleDayGroup(el) {
+      const group = el.closest(".day-group");
+      group.classList.toggle("open");
+      const arrow = group.querySelector(".day-arrow");
+      if (arrow) arrow.textContent = group.classList.contains("open") ? "▾" : "▸";
+    }
+
     function openHistory() {
-      const byDay = {};
-      for (const h of state.history) {
-        byDay[h.day] = (byDay[h.day] || 0) + h.mins;
+      const recent = getRecentHistory();
+      const grouped = {};
+      for (const h of recent) {
+        if (!grouped[h.day]) grouped[h.day] = { totalMins: 0, items: [] };
+        grouped[h.day].totalMins += h.mins;
+        grouped[h.day].items.push(h);
       }
-      const days = Object.entries(byDay).map(([day, mins]) => `<div class="hist-item"><strong>${day}</strong><span>累计 ${mins} 分钟</span></div>`).join("");
-      const items = state.history.slice(0, 20).map(h => `<div class="hist-item"><span>${h.day} ${h.time} · ${h.name}</span><span>${h.mins} 分</span></div>`).join("");
-      document.getElementById("histBody").innerHTML = (days || "<div style='color:var(--muted)'>暂无结算记录</div>") + items;
+      const days = Object.keys(grouped).sort((a, b) => b.localeCompare(a));
+      if (!days.length) {
+        document.getElementById("histBody").innerHTML = "<div style='color:var(--muted);padding:12px 0;'>近 7 天暂无结算记录</div>";
+      } else {
+        document.getElementById("histBody").innerHTML = days.map((day, idx) => {
+          const g = grouped[day];
+          const isOpen = idx === 0;
+          const details = g.items.map(h => `
+            <div class="hist-item">
+              <span>${h.time || ""} · ${h.name}</span>
+              <strong>${h.mins} 分钟</strong>
+            </div>
+          `).join("");
+          return `
+            <div class="day-group ${isOpen ? "open" : ""}">
+              <button class="day-btn" type="button" onclick="toggleDayGroup(this)">
+                <span><strong>${day}</strong> <span style="color:var(--muted);font-size:12px;">(${g.items.length} 笔)</span></span>
+                <span>累计 ${g.totalMins} 分钟 <span class="day-arrow">${isOpen ? "▾" : "▸"}</span></span>
+              </button>
+              <div class="day-details">${details}</div>
+            </div>
+          `;
+        }).join("");
+      }
       document.getElementById("histDlg").showModal();
     }
 
@@ -395,7 +483,7 @@
       const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
-      a.download = `gametime-backup-${new Date().toISOString().slice(0,10)}.json`;
+      a.download = `gametime-backup-${localDayStr()}.json`;
       a.click();
     }
 
@@ -474,10 +562,8 @@
     render();
     setInterval(tick, 1000);
     document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) {
-    tick();
-  }
-});
+      if (!document.hidden) tick();
+    });
   </script>
 </body>
 </html>
