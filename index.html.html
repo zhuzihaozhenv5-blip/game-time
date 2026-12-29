@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Game Time · 统计增强版</title>
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png.PNG" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -22,11 +22,17 @@
       --glass: rgba(248, 250, 252, 0.58);
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-    body {
+    html, body {
       margin: 0;
       background: var(--bg);
       color: var(--text);
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", sans-serif;
+      touch-action: pan-y;
+      overflow-x: clip;
+      -webkit-text-size-adjust: 100%;
+    }
+    button, .pill, .btn, .dock-btn, .preset, .day-btn, .mini-btn, .card {
+      touch-action: manipulation;
     }
     .wrap {
       max-width: 960px;
@@ -564,6 +570,16 @@
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden) tick();
     });
+    document.addEventListener("gesturestart", e => e.preventDefault(), { passive: false });
+    document.addEventListener("touchmove", e => {
+      if (e.touches && e.touches.length > 1) e.preventDefault();
+    }, { passive: false });
+    let lastTouchEnd = 0;
+    document.addEventListener("touchend", e => {
+      const now = Date.now();
+      if (now - lastTouchEnd <= 300) e.preventDefault();
+      lastTouchEnd = now;
+    }, { passive: false });
   </script>
 </body>
 </html>
