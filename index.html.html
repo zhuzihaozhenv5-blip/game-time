@@ -184,11 +184,6 @@
 
     <div class="sec-head"><h2>大厅设备</h2><span id="hallCount">2 台设备</span></div>
     <div id="hallGrid" class="grid"></div>
-
-    <div id="archivedWrap" style="display:none;">
-      <div class="sec-head"><h2>已归档设备</h2><span id="archCount">0 台</span></div>
-      <div id="archGrid" class="grid"></div>
-    </div>
   </div>
 
   <nav class="dock">
@@ -231,15 +226,21 @@
     let audioCtx = null;
 
     const defaultDevices = () => ([
-      ...Array.from({length:6}, (_,i)=>({id:`r${i+1}`,type:"room",name:`包间 ${String(i+1).padStart(2,"0")}`,status:"idle",targetSec:0,elapsedSec:0,lastTick:null,archived:false,alerted:false})),
-      ...Array.from({length:2}, (_,i)=>({id:`h${i+1}`,type:"hall",name:`大厅 ${String(i+1).padStart(2,"0")}`,status:"idle",targetSec:0,elapsedSec:0,lastTick:null,archived:false,alerted:false}))
+      ...Array.from({length:6}, (_,i)=>({id:`r${i+1}`,type:"room",name:`包间 ${String(i+1).padStart(2,"0")}`,status:"idle",targetSec:0,elapsedSec:0,lastTick:null,alerted:false})),
+      ...Array.from({length:2}, (_,i)=>({id:`h${i+1}`,type:"hall",name:`大厅 ${String(i+1).padStart(2,"0")}`,status:"idle",targetSec:0,elapsedSec:0,lastTick:null,alerted:false}))
     ]);
 
     let state = load();
     function load() {
       try {
         const raw = JSON.parse(localStorage.getItem(KEY));
-        if (raw && Array.isArray(raw.devices)) return { devices: raw.devices, history: Array.isArray(raw.history) ? raw.history : [] };
+        if (raw && Array.isArray(raw.devices)) {
+          const devices = raw.devices.map(d => {
+            const { archived, ...rest } = d;
+            return rest;
+          });
+          return { devices, history: Array.isArray(raw.history) ? raw.history : [] };
+        }
       } catch {}
       return { devices: defaultDevices(), history: [] };
     }
@@ -421,9 +422,11 @@
       if (name && name.trim()) { d.name = name.trim(); save(); render(); }
     }
 
-    function toggleArchive(id) {
+    function deleteDevice(id) {
       const d = state.devices.find(x => x.id === id);
-      d.archived = !d.archived;
+      if (!d) return;
+      if (!confirm(`确定删除「${d.name}」吗？`)) return;
+      state.devices = state.devices.filter(x => x.id !== id);
       save(); render();
     }
 
@@ -432,7 +435,7 @@
       state.devices.push({
         id: `${type[0]}_${Date.now()}`, type,
         name: `${type === "room" ? "包间" : "大厅"} ${String(count).padStart(2,"0")}`,
-        status:"idle", targetSec:0, elapsedSec:0, lastTick:null, archived:false, alerted:false
+        status:"idle", targetSec:0, elapsedSec:0, lastTick:null, alerted:false
       });
       save(); render();
     }
@@ -501,7 +504,11 @@
         try {
           const parsed = JSON.parse(reader.result);
           if (Array.isArray(parsed.devices)) {
-            state = { devices: parsed.devices, history: Array.isArray(parsed.history) ? parsed.history : [] };
+            const devices = parsed.devices.map(d => {
+              const { archived, ...rest } = d;
+              return rest;
+            });
+            state = { devices, history: Array.isArray(parsed.history) ? parsed.history : [] };
             save(); render();
           }
         } catch { alert("JSON 格式无效"); }
@@ -519,7 +526,7 @@
             <div class="name-box"><span class="dot ${d.status}"></span><span class="name">${d.name}</span></div>
             <div class="mini-btns">
               <button class="mini-btn" onclick="renameDevice('${d.id}')" title="重命名">✎</button>
-              <button class="mini-btn" onclick="toggleArchive('${d.id}')" title="归档/恢复">${d.archived ? "↺" : "×"}</button>
+              <button class="mini-btn" onclick="deleteDevice('${d.id}')" title="删除">×</button>
             </div>
           </div>
           <div class="meta"><span class="tag ${d.status}">${statusText}</span><span>${subText}</span></div>
@@ -534,28 +541,21 @@
     }
 
     function render() {
-      const active = state.devices.filter(d => !d.archived);
-      const archived = state.devices.filter(d => d.archived);
       const match = d => filter === "all" || d.status === filter;
 
-      const rooms = active.filter(d => d.type === "room");
-      const halls = active.filter(d => d.type === "hall");
+      const rooms = state.devices.filter(d => d.type === "room");
+      const halls = state.devices.filter(d => d.type === "hall");
 
       document.getElementById("roomGrid").innerHTML = rooms.filter(match).map(cardHTML).join("");
       document.getElementById("hallGrid").innerHTML = halls.filter(match).map(cardHTML).join("");
       document.getElementById("roomCount").textContent = `${rooms.length} 个包间`;
       document.getElementById("hallCount").textContent = `${halls.length} 台设备`;
 
-      const archWrap = document.getElementById("archivedWrap");
-      archWrap.style.display = archived.length ? "block" : "none";
-      document.getElementById("archCount").textContent = `${archived.length} 台`;
-      document.getElementById("archGrid").innerHTML = archived.map(cardHTML).join("");
-
-      const all = active.length;
-      const run = active.filter(d => d.status === "running").length;
-      const pause = active.filter(d => d.status === "paused").length;
-      const exp = active.filter(d => d.status === "expired").length;
-      const idle = active.filter(d => d.status === "idle").length;
+      const all = state.devices.length;
+      const run = state.devices.filter(d => d.status === "running").length;
+      const pause = state.devices.filter(d => d.status === "paused").length;
+      const exp = state.devices.filter(d => d.status === "expired").length;
+      const idle = state.devices.filter(d => d.status === "idle").length;
 
       document.getElementById("heroIdle").textContent = idle;
       document.getElementById("dAll").textContent = all;
